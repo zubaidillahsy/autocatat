@@ -83,6 +83,17 @@ input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);ba
 .mv{color:var(--mut);font-weight:700;white-space:nowrap}
 .seg button.mv.on{background:#4b6cb7;color:#fff;border-color:#4b6cb7}
 .hide{display:none!important}
+.chart svg{display:block;width:100%;height:auto;overflow:visible}
+.chart text{fill:var(--mut);font-size:11px}
+.donut{display:flex;align-items:center;gap:14px}
+.donut svg{width:132px;flex:none}
+.donut .bars{flex:1;min-width:0}
+.donut .bar .l span:first-child{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.donut .bar .l span:last-child{white-space:nowrap;margin-left:6px;flex:none}
+.lg{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mut);margin-top:6px}
+.lg span{display:flex;align-items:center;gap:5px}
+.lg i{width:10px;height:10px;border-radius:2px;display:inline-block}
+.sub{font-size:12px;color:var(--mut);margin:-6px 0 8px}
 .spin{display:inline-block;width:14px;height:14px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:s .8s linear infinite;vertical-align:-2px}
 @keyframes s{to{transform:rotate(360deg)}}
 </style>
@@ -106,9 +117,28 @@ input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);ba
 
   <div class="akun" id="akun" aria-label="Saldo per akun"></div>
 
-  <section class="card" id="catcard">
+  <section class="card chart" id="catcard">
     <h2>Pengeluaran per kategori</h2>
-    <div id="cats"></div>
+    <div class="donut"><div id="donut"></div><div class="bars" id="cats"></div></div>
+  </section>
+
+  <section class="card chart" id="trencard">
+    <h2>Pemasukan vs pengeluaran · 6 bulan</h2>
+    <div class="sub" id="trensub"></div>
+    <div id="tren"></div>
+    <div class="lg"><span><i style="background:var(--g)"></i>Pemasukan</span><span><i style="background:var(--o)"></i>Pengeluaran</span></div>
+  </section>
+
+  <section class="card chart" id="harcard">
+    <h2>Pengeluaran harian</h2>
+    <div class="sub" id="harsub"></div>
+    <div id="harian"></div>
+  </section>
+
+  <section class="card chart" id="akcard">
+    <h2>Komposisi saldo per akun</h2>
+    <div class="sub" id="aksub"></div>
+    <div id="akbar"></div>
   </section>
 
   <div class="tabs">
@@ -233,6 +263,94 @@ function renderAkun(){
   kartu('Σ Total semua',akun.reduce((t,a)=>t+a.saldo,0),'tot');
 }
 
+/* ---------- grafik (SVG murni, tanpa library) ---------- */
+const WARNA=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300','#6250d6','#e34948','#7f8c8d','#9e9e9e'];
+function warnaKat(c){const i=CAT.out.findIndex(x=>x[1]===c);return WARNA[i>=0?i:WARNA.length-1]}
+const NS='http://www.w3.org/2000/svg';
+function el(tag,at,teks){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(teks!=null)e.textContent=teks;return e}
+function svg(w,h){return el('svg',{viewBox:'0 0 '+w+' '+h,role:'img'})}
+function rk(v){const a=Math.abs(v);return (v<0?'-':'')+(a>=1e6?(a/1e6).toLocaleString('id-ID',{maximumFractionDigits:1})+'jt':a>=1e3?Math.round(a/1e3)+'rb':String(Math.round(a)))}
+function skala(maks){if(maks<=0)return 1;const p=Math.pow(10,Math.floor(Math.log10(maks)));const n=maks/p;return (n<=1?1:n<=2?2:n<=5?5:10)*p}
+function grafikDonat(rows,tot){
+  const box=$('donut');box.textContent='';
+  const s=svg(120,120);s.setAttribute('aria-label','Donat pengeluaran per kategori, total '+rp(tot));
+  const R=46,K=2*Math.PI*R;let off=0;
+  s.append(el('circle',{cx:60,cy:60,r:R,fill:'none',stroke:'var(--line)','stroke-width':16}));
+  rows.forEach(([c,v])=>{
+    const p=v/tot*K;
+    const seg=el('circle',{cx:60,cy:60,r:R,fill:'none',stroke:warnaKat(c),'stroke-width':16,
+      'stroke-dasharray':Math.max(p-1.5,0.5)+' '+(K-Math.max(p-1.5,0.5)),'stroke-dashoffset':-off,transform:'rotate(-90 60 60)'});
+    seg.append(el('title',{},c+': '+rp(v)));s.append(seg);off+=p;
+  });
+  s.append(el('text',{x:60,y:58,'text-anchor':'middle',style:'fill:var(--ink);font-size:14px;font-weight:700'},rk(tot)));
+  s.append(el('text',{x:60,y:74,'text-anchor':'middle'},'keluar'));
+  box.append(s);
+}
+function grafikTren(){
+  const box=$('tren');box.textContent='';
+  const bln=[];for(let i=5;i>=0;i--){const d=new Date(view.getFullYear(),view.getMonth()-i,1);bln.push(d)}
+  const data=bln.map(d=>{const k=ym(d);const m=items.filter(x=>x.d.slice(0,7)===k);
+    return {lbl:BLN[d.getMonth()].slice(0,3),in:m.filter(x=>x.t==='in').reduce((s,x)=>s+x.a,0),out:m.filter(x=>x.t==='out').reduce((s,x)=>s+x.a,0)}});
+  const W=320,H=150,L=34,B=20,T=8,maks=skala(Math.max(1,...data.map(d=>Math.max(d.in,d.out))));
+  const s=svg(W,H);s.setAttribute('aria-label','Batang pemasukan dan pengeluaran enam bulan terakhir');
+  const y=v=>T+(H-T-B)*(1-v/maks);
+  [0,.5,1].forEach(f=>{const yy=y(maks*f);s.append(el('line',{x1:L,x2:W,y1:yy,y2:yy,stroke:'var(--line)'}));s.append(el('text',{x:L-4,y:yy+4,'text-anchor':'end'},rk(maks*f)))});
+  const lebar=(W-L)/6,bw=Math.min(14,lebar/3);
+  data.forEach((d,i)=>{
+    const cx=L+lebar*i+lebar/2;
+    [['in','var(--g)',-bw-1],['out','var(--o)',1]].forEach(([k,w,dx])=>{
+      const h=(H-T-B)*(d[k]/maks);
+      const r=el('rect',{x:cx+dx,y:y(d[k]),width:bw,height:Math.max(h,0),rx:3,fill:w});
+      r.append(el('title',{},d.lbl+' · '+(k==='in'?'Pemasukan ':'Pengeluaran ')+rp(d[k])));s.append(r);
+    });
+    s.append(el('text',{x:cx,y:H-5,'text-anchor':'middle',style:i===5?'fill:var(--ink);font-weight:700':''},d.lbl));
+  });
+  box.append(s);
+  const ini=data[5],sel=ini.in-ini.out,defisit=data.filter(d=>d.out>d.in).length;
+  $('trensub').textContent=(ini.in||ini.out?(sel>=0?'Bulan ini surplus '+rp(sel):'Bulan ini defisit '+rp(-sel)):'Belum ada transaksi bulan ini')+(defisit?' · '+defisit+' dari 6 bulan defisit':'');
+}
+function grafikHarian(){
+  const box=$('harian');box.textContent='';
+  const th=view.getFullYear(),bl=view.getMonth(),n=new Date(th,bl+1,0).getDate(),k=ym(view);
+  const now=new Date(),batas=(th===now.getFullYear()&&bl===now.getMonth())?now.getDate():n;
+  const hari=Array.from({length:n},(_,i)=>0);
+  items.filter(x=>x.t==='out'&&x.d.slice(0,7)===k).forEach(x=>{hari[Number(x.d.slice(8,10))-1]+=x.a});
+  const isi=hari.slice(0,batas),tot=isi.reduce((s,v)=>s+v,0),rata=batas?tot/batas:0;
+  if(!tot){$('harcard').classList.add('hide');return}
+  $('harcard').classList.remove('hide');
+  const W=320,H=130,L=34,B=20,T=8,maks=skala(Math.max(...isi,rata));
+  const x=i=>L+(W-L-6)*(n>1?i/(n-1):0),y=v=>T+(H-T-B)*(1-v/maks);
+  const s=svg(W,H);s.setAttribute('aria-label','Garis pengeluaran harian dengan garis rata-rata');
+  [0,1].forEach(f=>{const yy=y(maks*f);s.append(el('line',{x1:L,x2:W,y1:yy,y2:yy,stroke:'var(--line)'}));s.append(el('text',{x:L-4,y:yy+4,'text-anchor':'end'},rk(maks*f)))});
+  const pts=isi.map((v,i)=>x(i)+','+y(v)).join(' ');
+  s.append(el('polygon',{points:x(0)+','+y(0)+' '+pts+' '+x(isi.length-1)+','+y(0),fill:'#2a78d6','fill-opacity':.12}));
+  s.append(el('polyline',{points:pts,fill:'none',stroke:'#2a78d6','stroke-width':2,'stroke-linejoin':'round','stroke-linecap':'round'}));
+  s.append(el('line',{x1:L,x2:W,y1:y(rata),y2:y(rata),stroke:'var(--mut)','stroke-dasharray':'5 4'}));
+  isi.forEach((v,i)=>{if(v>rata*1.8&&v>0){const c=el('circle',{cx:x(i),cy:y(v),r:3.5,fill:'#2a78d6',stroke:'var(--card)','stroke-width':1.5});c.append(el('title',{},(i+1)+' '+BLN[bl].slice(0,3)+': '+rp(v)));s.append(c)}});
+  [1,10,20,n].forEach(d=>s.append(el('text',{x:x(d-1),y:H-5,'text-anchor':d===1?'start':d===n?'end':'middle'},String(d))));
+  box.append(s);
+  const puncak=isi.indexOf(Math.max(...isi));
+  $('harsub').textContent='Rata-rata '+rp(Math.round(rata))+'/hari (garis putus-putus) · terboros tgl '+(puncak+1)+': '+rp(isi[puncak]);
+}
+function grafikAkun(){
+  const box=$('akbar');box.textContent='';
+  if(!akun.length){$('akcard').classList.add('hide');return}
+  $('akcard').classList.remove('hide');
+  const list=akun.slice().sort((a,b)=>b.saldo-a.saldo),tot=list.reduce((s,a)=>s+Math.max(a.saldo,0),0);
+  const maks=Math.max(1,...list.map(a=>Math.abs(a.saldo)));
+  const W=320,baris=26,H=list.length*baris,L=92;
+  const s=svg(W,H);s.setAttribute('aria-label','Batang saldo per akun');
+  list.forEach((a,i)=>{
+    const yy=i*baris,w=(W-L-70)*Math.abs(a.saldo)/maks;
+    s.append(el('text',{x:0,y:yy+16},a.ikon+' '+a.nama));
+    const r=el('rect',{x:L,y:yy+5,width:Math.max(w,2),height:15,rx:3,fill:a.saldo<0?'var(--r)':'#2a78d6'});
+    r.append(el('title',{},a.nama+': '+rp(a.saldo)));s.append(r);
+    s.append(el('text',{x:L+Math.max(w,2)+6,y:yy+16,style:'fill:var(--ink)'},rk(a.saldo)+(tot&&a.saldo>0?' · '+Math.round(a.saldo/tot*100)+'%':'')));
+  });
+  box.append(s);
+  $('aksub').textContent='Total '+rp(akun.reduce((s,a)=>s+a.saldo,0))+' di '+akun.length+' akun';
+}
+
 /* ---------- tampilan ---------- */
 function ym(d){return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')}
 function icon(t,c){const f=(CAT[t]||[]).find(x=>x[1]===c)||(CAT[t==='in'?'out':'in']||[]).find(x=>x[1]===c);return f?f[0]:'📦'}
@@ -254,12 +372,17 @@ function render(){
     const d=document.createElement('div');d.className='bar';
     const l=document.createElement('div');l.className='l';
     const a=document.createElement('span');a.textContent=icon('out',c)+' '+c;
-    const b=document.createElement('span');b.textContent=rp(v)+' · '+p+'%';
+    const b=document.createElement('span');b.textContent=rk(v)+' · '+p+'%';b.title=rp(v);
     l.append(a,b);
     const t=document.createElement('div');t.className='t';
-    const i=document.createElement('i');i.style.width=p+'%';t.append(i);
+    const i=document.createElement('i');i.style.width=p+'%';i.style.background=warnaKat(c);t.append(i);
     d.append(l,t);box.append(d);
   });
+  if(rows.length)grafikDonat(rows,tout);
+  $('trencard').classList.toggle('hide',!items.length);
+  if(items.length)grafikTren();
+  grafikHarian();
+  grafikAkun();
   const list=$('list');list.textContent='';
   const sh=m.filter(x=>filter==='all'||x.t===filter);
   if(!sh.length){const e=document.createElement('div');e.className='empty';e.textContent='Belum ada transaksi bulan ini. Tekan + atau kirim catatan ke bot Telegram.';list.append(e);return}
