@@ -1,6 +1,6 @@
 /* Service worker Autocatat: simpan kerangka aplikasi agar bisa dibuka saat offline.
    Data transaksi tidak di-cache di sini (diambil langsung dari Apps Script, cadangannya di localStorage). */
-const CACHE = 'autocatat-v1';
+const CACHE = 'autocatat-v2';
 const FILES = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png'];
 
 self.addEventListener('install', e => {
