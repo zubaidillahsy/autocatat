@@ -502,14 +502,14 @@ function pickers(){
 }
 function todayStr(){const n=new Date();return n.getFullYear()+'-'+String(n.getMonth()+1).padStart(2,'0')+'-'+String(n.getDate()).padStart(2,'0')}
 function openSheet(pre){
-  pre=pre&&pre.type?pre:{};
+  pre=pre&&['out','in','move','hutang'].includes(pre.type)?pre:{};
   type=pre.type||'out';cat=CAT.out[0][1];akSel=akun.length?akun[0].nama:'Tunai';keSel='';huSel=pre.hu||'hut';
   document.querySelectorAll('.seg button').forEach(b=>b.classList.toggle('on',b.dataset.t===type));
   $('amt').value=pre.a?Number(pre.a).toLocaleString('id-ID'):'';$('note').value='';$('date').value=todayStr();
   $('pihak').value=pre.pihak||'';$('tempo').value='';
   pickers();$('sheet').classList.add('show');setTimeout(()=>$('amt').focus(),50);
 }
-$('add').onclick=openSheet;
+$('add').onclick=()=>openSheet();
 $('cancel').onclick=()=>$('sheet').classList.remove('show');
 document.querySelectorAll('.seg button').forEach(b=>b.onclick=()=>{type=b.dataset.t;if(CAT[type])cat=CAT[type][0][1];document.querySelectorAll('.seg button').forEach(x=>x.classList.toggle('on',x===b));pickers()});
 $('amt').oninput=e=>{const v=e.target.value.replace(/\D/g,'');e.target.value=v?Number(v).toLocaleString('id-ID'):''};
