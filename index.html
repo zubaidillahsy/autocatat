@@ -197,6 +197,7 @@ input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);ba
     </div>
     <label for="amt">Jumlah (Rp)</label>
     <input id="amt" class="amt" inputmode="numeric" placeholder="0" autocomplete="off">
+    <div id="lamanote" class="note hide" style="text-align:left;margin-top:8px">📜 Untuk hutang/piutang yang uangnya sudah terpakai sebelum mulai mencatat. Hanya sisanya yang dicatat — saldo akun tidak berubah dan tidak masuk laporan.</div>
     <label id="aklbl">Akun</label>
     <div class="cats" id="akpick"></div>
     <div id="kebox" class="hide">
@@ -240,7 +241,8 @@ const rp=n=>(n<0?'-':'')+'Rp'+Math.abs(n).toLocaleString('id-ID');
 const BLN=['Januari','Februari','Maret','April','Mei','Juni','Juli','Agustus','September','Oktober','November','Desember'];
 const LS_PIN='ac_pin',LS_DATA='ac_cache';
 let items=[],akun=[],hutang=[],view=new Date(),filter='all',type='out',cat=CAT.out[0][1],busy=false,akSel='',keSel='',huSel='hut';
-const HU=[['hut','💸','Saya pinjam'],['bhut','💸','Bayar hutang'],['piu','🤝','Pinjamkan'],['tpiu','🤝','Dibayar balik']];
+const HU=[['hut','💸','Saya pinjam'],['bhut','💸','Bayar hutang'],['piu','🤝','Pinjamkan'],['tpiu','🤝','Dibayar balik'],['huL','📜','Hutang lama'],['piL','📜','Piutang lama']];
+const LAMA=['huL','piL'],PINJAM=['hut','piu','huL','piL'];
 view.setDate(1);
 
 /* ---------- komunikasi dengan Apps Script ---------- */
@@ -453,7 +455,7 @@ function render(){
   sh.forEach(x=>{
     const r=document.createElement('div');r.className='tx';
     const pindah=x.t==='move';
-    const HJ={hut:['💸','Pinjam dari ',1],bhut:['💸','Bayar hutang ke ',-1],piu:['🤝','Pinjamkan ke ',-1],tpiu:['🤝','Dibayar oleh ',1]}[x.t];
+    const HJ={hut:['💸','Pinjam dari ',1],bhut:['💸','Bayar hutang ke ',-1],piu:['🤝','Pinjamkan ke ',-1],tpiu:['🤝','Dibayar oleh ',1],huL:['📜','Hutang lama ke ',0],piL:['📜','Piutang lama: ',0]}[x.t];
     const ic=document.createElement('div');ic.className='ic';ic.textContent=pindah?'🔁':HJ?HJ[0]:icon(x.t,x.c);
     const mm=document.createElement('div');mm.className='m';
     const b=document.createElement('b');b.textContent=pindah?(x.ak+' → '+x.ke):HJ?(HJ[1]+x.p):(x.n||x.c);
@@ -465,7 +467,7 @@ function render(){
       :(x.c+' · '+tgl+(x.ak?' · '+ikonAkun(x.ak)+' '+x.ak:'')+(x.by?' · '+x.by:''));
     mm.append(b,s);
     const am=document.createElement('div');am.className=pindah?'mv':HJ?'hv':(x.t==='in'?'in':'out');
-    am.textContent=(pindah?'':HJ?(HJ[2]>0?'+':'-'):(x.t==='in'?'+':'-'))+rp(x.a);
+    am.textContent=(pindah?'':HJ?(HJ[2]>0?'+':HJ[2]<0?'-':''):(x.t==='in'?'+':'-'))+rp(x.a);
     const del=document.createElement('button');del.className='del';del.textContent='✕';del.setAttribute('aria-label','Hapus');
     del.onclick=async()=>{
       if(!del.dataset.s){del.dataset.s=1;del.textContent='Hapus?';del.style.color='var(--r)';setTimeout(()=>{if(del.isConnected){del.dataset.s='';del.textContent='✕';del.style.color=''}},2500);return}
@@ -486,7 +488,7 @@ function pickers(){
   $('hubox').classList.toggle('hide',!hu);
   if(hu){
     chips('hupick',HU.map(h=>[h[1],h[2]]),(HU.find(h=>h[0]===huSel)||HU[0])[2],n=>{huSel=HU.find(h=>h[2]===n)[0];pickers()});
-    $('tpbox').classList.toggle('hide',!(huSel==='hut'||huSel==='piu'));
+    $('tpbox').classList.toggle('hide',!PINJAM.includes(huSel));
     const dl=$('pihaklist');dl.textContent='';
     hutang.forEach(h=>{const o=document.createElement('option');o.value=h.pihak;dl.append(o)});
   }
@@ -494,6 +496,9 @@ function pickers(){
   if(!daftar.some(a=>a[1]===akSel))akSel=daftar[0][1];
   if(pindah&&(keSel===akSel||!daftar.some(a=>a[1]===keSel)))keSel=(daftar.find(a=>a[1]!==akSel)||daftar[0])[1];
   $('aklbl').textContent=pindah?'Dari akun':hu?((huSel==='hut'||huSel==='tpiu')?'Uang masuk ke akun':'Uang keluar dari akun'):(type==='in'?'Masuk ke akun':'Dibayar dari akun');
+  const lama=hu&&LAMA.includes(huSel);
+  $('aklbl').classList.toggle('hide',lama);$('akpick').classList.toggle('hide',lama);
+  $('lamanote').classList.toggle('hide',!lama);
   chips('akpick',daftar,akSel,n=>{akSel=n;pickers()});
   $('kebox').classList.toggle('hide',!pindah);
   if(pindah)chips('kepick',daftar.filter(a=>a[1]!==akSel),keSel,n=>{keSel=n;pickers()});
@@ -522,7 +527,7 @@ $('save').onclick=async()=>{
   const pihak=$('pihak').value.replace(/\s+/g,' ').trim();
   if(hu&&!pihak){toast('Isi nama orangnya');$('pihak').focus();return}
   const rec=hu
-    ?{t:huSel,a:a,c:(huSel==='hut'||huSel==='bhut')?'Hutang':'Piutang',n:$('note').value.trim(),d:d,ak:akSel,ke:'',p:pihak,tp:(huSel==='hut'||huSel==='piu')?$('tempo').value:''}
+    ?{t:huSel,a:a,c:['hut','bhut','huL'].includes(huSel)?'Hutang':'Piutang',n:$('note').value.trim(),d:d,ak:LAMA.includes(huSel)?'':akSel,ke:'',p:pihak,tp:PINJAM.includes(huSel)?$('tempo').value:''}
     :{t:type,a:a,c:pindah?'Pindah':cat,n:$('note').value.trim(),d:d,ak:akSel,ke:pindah?keSel:''};
   $('save').disabled=true;$('save').innerHTML='<span class="spin"></span> Menyimpan…';
   try{
@@ -540,7 +545,7 @@ $('sync').onclick=()=>load();
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{filter=b.dataset.f;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('on',x===b));render()});
 $('exp').onclick=async()=>{
   const q=s=>'"'+String(s).replace(/"/g,'""')+'"';
-  const JN={in:'masuk',out:'keluar',move:'pindah',hut:'hutang',bhut:'bayar hutang',piu:'piutang',tpiu:'terima piutang'};
+  const JN={in:'masuk',out:'keluar',move:'pindah',hut:'hutang',bhut:'bayar hutang',piu:'piutang',tpiu:'terima piutang',huL:'hutang lama',piL:'piutang lama'};
   const rows=['tanggal,jenis,kategori,catatan,jumlah,akun,ke_akun,pihak,jatuh_tempo,pencatat'].concat(items.slice().sort((a,b)=>a.d.localeCompare(b.d)).map(x=>[x.d,JN[x.t]||x.t,q(x.c),q(x.n||''),x.a,q(x.ak||''),q(x.ke||''),q(x.p||''),x.tp||'',q(x.by||'')].join(',')));
   try{await navigator.clipboard.writeText(rows.join('\n'));toast('CSV disalin')}catch(e){toast('Salin gagal — izinkan akses clipboard')}
 };
