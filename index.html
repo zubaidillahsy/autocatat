@@ -141,6 +141,13 @@ input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);ba
     <div class="donut"><div id="donut"></div><div class="bars" id="cats"></div></div>
   </section>
 
+  <section class="card chart" id="itemcard">
+    <h2>Rekap per item</h2>
+    <div class="sub" id="itemsub"></div>
+    <div id="itemlist"></div>
+    <button class="cancel" id="itemmore" style="margin-top:2px;padding:6px">Lihat semua</button>
+  </section>
+
   <section class="card chart" id="trencard">
     <h2>Pemasukan vs pengeluaran · 6 bulan</h2>
     <div class="sub" id="trensub"></div>
@@ -233,7 +240,7 @@ input{width:100%;padding:12px;border-radius:10px;border:1px solid var(--line);ba
 const API='https://script.google.com/macros/s/AKfycbzU5T5KmILOV6dlLMof-mQgu2fZwFo2a0Qp4krhBJ5GZY1BLogBtKUY1IqHlvk9SIJFTQ/exec';
 /* Kategori disamakan dengan bot Telegram (Code.gs) supaya laporan menyatu. */
 const CAT={
-  out:[['🍚','Makan & Minum'],['🚌','Transport'],['🛒','Belanja'],['🏠','Tagihan & Rumah'],['📚','Pendidikan'],['💊','Kesehatan'],['🕌','Sedekah & Zakat'],['🎮','Hiburan'],['👨‍👩‍👧','Keluarga'],['📦','Lainnya']],
+  out:[['🍚','Makan & Minum'],['🚌','Transport'],['🛒','Belanja'],['🏠','Tagihan & Rumah'],['📚','Pendidikan'],['💊','Kesehatan'],['🕌','Sedekah & Zakat'],['🎮','Hiburan'],['👨‍👩‍👧','Keluarga'],['🚬','Rokok'],['📦','Lainnya']],
   in:[['💼','Gaji'],['🛍️','Usaha'],['💵','Pemasukan'],['📦','Lainnya']]
 };
 const $=id=>document.getElementById(id);
@@ -329,7 +336,7 @@ function renderAkun(){
 }
 
 /* ---------- grafik (SVG murni, tanpa library) ---------- */
-const WARNA=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300','#6250d6','#e34948','#7f8c8d','#9e9e9e'];
+const WARNA=['#2a78d6','#eb6834','#1baf7a','#eda100','#e87ba4','#008300','#6250d6','#e34948','#7f8c8d','#8d6e63','#9e9e9e'];
 function warnaKat(c){const i=CAT.out.findIndex(x=>x[1]===c);return WARNA[i>=0?i:WARNA.length-1]}
 const NS='http://www.w3.org/2000/svg';
 function el(tag,at,teks){const e=document.createElementNS(NS,tag);for(const k in at)e.setAttribute(k,at[k]);if(teks!=null)e.textContent=teks;return e}
@@ -397,6 +404,38 @@ function grafikHarian(){
   const puncak=isi.indexOf(Math.max(...isi));
   $('harsub').textContent='Rata-rata '+rp(Math.round(rata))+'/hari (garis putus-putus) · terboros tgl '+(puncak+1)+': '+rp(isi[puncak]);
 }
+let itemSemua=false;
+function grafikItem(){
+  const box=$('itemlist');box.textContent='';
+  const k=ym(view),now=new Date();
+  const ini=view.getFullYear()===now.getFullYear()&&view.getMonth()===now.getMonth();
+  const hariJalan=ini?now.getDate():new Date(view.getFullYear(),view.getMonth()+1,0).getDate();
+  const per={};
+  items.filter(x=>x.t==='out'&&x.d.slice(0,7)===k).forEach(x=>{
+    const n=x.it||x.c||'Lainnya';const o=per[n]||(per[n]={n:0,total:0,hari:{},kat:x.c,kini:0});
+    o.n++;o.total+=x.a;o.hari[x.d]=1;if(ini&&x.d===todayStr())o.kini+=x.a;
+  });
+  const rows=Object.entries(per).sort((a,b)=>b[1].total-a[1].total);
+  $('itemcard').classList.toggle('hide',!rows.length);
+  if(!rows.length)return;
+  const maks=rows[0][1].total,tampil=itemSemua?rows:rows.slice(0,8);
+  tampil.forEach(([nama,o])=>{
+    const d=document.createElement('div');d.className='bar';
+    const l=document.createElement('div');l.className='l';
+    const a=document.createElement('span');a.textContent=nama+' · '+o.n+'x';
+    const b=document.createElement('span');b.textContent=rp(o.total);
+    l.append(a,b);
+    const t=document.createElement('div');t.className='t';
+    const i=document.createElement('i');i.style.width=Math.max(2,o.total/maks*100)+'%';i.style.background=warnaKat(o.kat);t.append(i);
+    const s=document.createElement('small');s.style.cssText='display:block;color:var(--mut);font-size:11px;margin-top:2px';
+    s.textContent='±'+rp(Math.round(o.total/hariJalan))+'/hari · '+rp(Math.round(o.total/o.n))+'/sekali'+(ini?' · hari ini '+rp(o.kini):'')+(ini&&hariJalan>=7?' · perkiraan sebulan ±'+rk(o.total/hariJalan*30):'');
+    d.append(l,t,s);box.append(d);
+  });
+  $('itemmore').classList.toggle('hide',rows.length<=8);
+  $('itemmore').textContent=itemSemua?'Ringkas':'Lihat semua ('+rows.length+' item)';
+  $('itemsub').textContent=rows.length+' item · '+(ini?'s.d. tgl '+hariJalan:'sebulan penuh')+' · rata-rata dihitung per '+hariJalan+' hari';
+}
+$('itemmore').onclick=()=>{itemSemua=!itemSemua;grafikItem()};
 function grafikAkun(){
   const box=$('akbar');box.textContent='';
   if(!akun.length){$('akcard').classList.add('hide');return}
@@ -445,6 +484,7 @@ function render(){
     d.append(l,t);box.append(d);
   });
   if(rows.length)grafikDonat(rows,tout);
+  grafikItem();
   $('trencard').classList.toggle('hide',!items.length);
   if(items.length)grafikTren();
   grafikHarian();
@@ -532,7 +572,7 @@ $('save').onclick=async()=>{
   $('save').disabled=true;$('save').innerHTML='<span class="spin"></span> Menyimpan…';
   try{
     const j=await api('tambah',rec);
-    items.push(Object.assign({id:j.id,by:'Aplikasi'},rec));
+    items.push(Object.assign({id:j.id,by:'Aplikasi',it:j.it||''},rec));
     if(j.akun)akun=j.akun;if(j.hutang)hutang=j.hutang;simpanCache();
     view=new Date(d+'T00:00:00');view.setDate(1);
     $('sheet').classList.remove('show');render();toast('Tersimpan ke Sheets ✓');
